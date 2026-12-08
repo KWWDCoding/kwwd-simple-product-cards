@@ -1,0 +1,172 @@
+.spc-card {
+	--spc-btn-bg: #2563eb;
+	--spc-btn-text: #ffffff;
+	--spc-border: #d9d9d9;
+	--spc-shadow: none;
+	--spc-title-size: 20px;
+	--spc-text-size: 16px;
+	--spc-width: 100%;
+	display: block;
+	box-sizing: border-box;
+	width: var(--spc-width);
+	max-width: 100%;
+	margin: 1.5em 0;
+	padding: 1.25rem;
+	border: 1px solid var(--spc-border);
+	border-radius: 12px;
+	box-shadow: var(--spc-shadow);
+	overflow: hidden;
+}
+
+/* Placement of cards narrower than the page (stacked mode) */
+.spc-display-stacked.spc-pos-left   { margin-left: 0; margin-right: auto; }
+.spc-display-stacked.spc-pos-center { margin-left: auto; margin-right: auto; }
+.spc-display-stacked.spc-pos-right  { margin-left: auto; margin-right: 0; }
+
+/* Inline mode: cards sit side by side when they fit */
+.spc-display-inline {
+	display: inline-block;
+	vertical-align: top;
+	margin: 0 0.5rem 1.5em 0;
+}
+
+/* Image + text row/column. The disclosure sits outside this, so it is always last. */
+.spc-inner {
+	display: flex;
+	gap: 1.25rem;
+	align-items: center;
+}
+
+.spc-layout-image-left   .spc-inner { flex-direction: row; }
+.spc-layout-image-right  .spc-inner { flex-direction: row-reverse; }
+.spc-layout-image-top    .spc-inner { flex-direction: column; align-items: stretch; }
+.spc-layout-image-bottom .spc-inner { flex-direction: column-reverse; align-items: stretch; }
+
+.spc-media a { display: block; }
+
+.spc-img {
+	display: block;
+	height: auto;
+	border-radius: 8px;
+}
+
+/* Side-by-side: image width depends on the chosen size */
+.spc-layout-image-left .spc-img,
+.spc-layout-image-right .spc-img { width: 100%; }
+
+.spc-layout-image-left.spc-size-small .spc-media,
+.spc-layout-image-right.spc-size-small .spc-media  { flex: 0 0 150px; max-width: 150px; }
+
+.spc-layout-image-left.spc-size-medium .spc-media,
+.spc-layout-image-right.spc-size-medium .spc-media { flex: 0 1 300px; max-width: 45%; }
+
+.spc-layout-image-left.spc-size-large .spc-media,
+.spc-layout-image-right.spc-size-large .spc-media  { flex: 0 0 45%; max-width: 45%; }
+
+/* Top / bottom: image is centred, capped by size */
+.spc-layout-image-top .spc-media,
+.spc-layout-image-bottom .spc-media { width: 100%; text-align: center; }
+
+.spc-layout-image-top .spc-img,
+.spc-layout-image-bottom .spc-img {
+	width: auto;
+	margin: 0 auto;
+	object-fit: contain;
+}
+
+.spc-layout-image-top.spc-size-small .spc-img,
+.spc-layout-image-bottom.spc-size-small .spc-img  { max-width: 150px; }
+
+.spc-layout-image-top.spc-size-medium .spc-img,
+.spc-layout-image-bottom.spc-size-medium .spc-img { max-width: min(300px, 100%); }
+
+.spc-layout-image-top.spc-size-large .spc-img,
+.spc-layout-image-bottom.spc-size-large .spc-img  { max-width: 100%; max-height: 420px; }
+
+/* Body */
+.spc-body { flex: 1 1 auto; min-width: 0; }
+
+/*
+ * Alignment is applied directly to each element (not just inherited), with !important,
+ * because many themes set text-align on headings and paragraphs themselves.
+ */
+.spc-card .spc-title {
+	margin: 0 0 0.5em;
+	font-size: var(--spc-title-size);
+	line-height: 1.3;
+	color: var(--spc-title-color, inherit);
+	text-align: var(--spc-title-align, left) !important;
+}
+
+.spc-card .spc-text,
+.spc-card .spc-text p {
+	font-size: var(--spc-text-size);
+	color: var(--spc-text-color, inherit);
+	text-align: var(--spc-text-align, left) !important;
+}
+
+.spc-card .spc-text { margin: 0 0 1em; }
+.spc-card .spc-text p { margin: 0 0 0.75em; }
+.spc-card .spc-text p:last-child { margin-bottom: 0; }
+
+.spc-card .spc-button-wrap {
+	margin: 0;
+	text-align: var(--spc-btn-align, left) !important;
+}
+
+.spc-card .spc-button {
+	display: inline-block;
+	padding: 0.6em 1.5em;
+	background: var(--spc-btn-bg);
+	color: var(--spc-btn-text) !important;
+	border-radius: 6px;
+	font-weight: 600;
+	line-height: 1.2;
+	text-decoration: none !important;
+	transition: opacity 0.15s ease;
+}
+
+.spc-card .spc-button:hover,
+.spc-card .spc-button:focus { opacity: 0.85; }
+
+.spc-card .spc-disclosure {
+	margin: 1em 0 0;
+	font-size: var(--spc-disc-size, 12px);
+	line-height: 1.4;
+	color: var(--spc-disc-color, inherit);
+	opacity: var(--spc-disc-opacity, 0.7);
+	text-align: var(--spc-disc-align, left) !important;
+}
+
+/* Side-by-side layouts stack (image on top) on small screens */
+@media (max-width: 600px) {
+	.spc-layout-image-left .spc-inner,
+	.spc-layout-image-right .spc-inner {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.spc-layout-image-left .spc-media,
+	.spc-layout-image-right .spc-media {
+		flex: 0 0 auto !important;
+		max-width: 100% !important;
+		width: 100%;
+		text-align: center;
+	}
+	.spc-layout-image-left .spc-img,
+	.spc-layout-image-right .spc-img {
+		width: auto;
+		max-width: 100%;
+		margin: 0 auto;
+	}
+	.spc-layout-image-left.spc-size-small .spc-img,
+	.spc-layout-image-right.spc-size-small .spc-img { max-width: 150px; }
+	.spc-layout-image-left.spc-size-medium .spc-img,
+	.spc-layout-image-right.spc-size-medium .spc-img { max-width: min(300px, 100%); }
+
+	/* Inline cards use the full width on phones */
+	.spc-display-inline {
+		display: block;
+		width: 100%;
+		margin-right: 0;
+	}
+}
