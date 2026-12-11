@@ -7,6 +7,7 @@
 	--spc-text-size: 16px;
 	--spc-width: 100%;
 	display: block;
+	position: relative;
 	box-sizing: border-box;
 	width: var(--spc-width);
 	max-width: 100%;
@@ -43,6 +44,30 @@
 .spc-layout-image-bottom .spc-inner { flex-direction: column-reverse; align-items: stretch; }
 
 .spc-media a { display: block; }
+
+/* Platform logo and title share the top row of the card content */
+.spc-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin: 0 0 0.5em;
+}
+
+.spc-platform {
+	flex: 0 0 auto;
+	display: block;
+	max-width: 45%;
+	line-height: 0;
+	text-decoration: none;
+}
+
+.spc-platform-logo {
+	display: block;
+	width: auto;
+	height: auto;
+	max-width: 100%;
+}
 
 .spc-img {
 	display: block;
@@ -96,6 +121,29 @@
 	line-height: 1.3;
 	color: var(--spc-title-color, inherit);
 	text-align: var(--spc-title-align, left) !important;
+}
+
+/* The title may be a link. Force it to look like plain text, because many
+   themes underline links with selectors as specific as ours. */
+.spc-card .spc-title a,
+.spc-card .spc-title a:link,
+.spc-card .spc-title a:visited,
+.spc-card .spc-title a:hover,
+.spc-card .spc-title a:active,
+.spc-card .spc-title a:focus,
+.spc-card .spc-title a:focus-visible {
+	color: var(--spc-title-color, inherit);
+	text-decoration: none !important;
+	border-bottom: 0 !important;
+	box-shadow: none !important;
+	background-image: none !important;
+}
+
+/* In the platform header the title sits beside the logo, so it needs no bottom margin. */
+.spc-card .spc-header .spc-title {
+	margin: 0;
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 .spc-card .spc-text,

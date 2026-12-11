@@ -3,7 +3,7 @@
  * Plugin Name: Simple Product Cards
  * Plugin URI:  https://kwwdcoding.github.io/kwwd-simple-product-cards/index.html
  * Description: Create reusable product cards (image, title, text, link and button) with optional retailer platforms, and place them anywhere with a shortcode. No API needed.
- * Version:     1.5.1
+ * Version:     1.5.4
  * Author:      KWWD
  * Author URI: https://www.kwwdcoding.com
  * License:     GPL3
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPC_VERSION', '1.5.1' );
+define( 'SPC_VERSION', '1.5.4' );
 define( 'SPC_URL', plugin_dir_url( __FILE__ ) );
 
 /**************************************************************
@@ -600,21 +600,60 @@ function spc_save_platform( $post_id ) {
 	update_post_meta( $post_id, '_spc_platform_live', isset( $_POST['spc_platform_live'] ) ? '1' : '' );
 }
 
+/* Best-effort detection of the post type on an edit screen. */
+function spc_admin_post_type() {
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	if ( $screen && ! empty( $screen->post_type ) ) {
+		return $screen->post_type;
+	}
+
+	if ( ! empty( $GLOBALS['typenow'] ) ) {
+		return $GLOBALS['typenow'];
+	}
+
+	if ( isset( $_GET['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return sanitize_key( wp_unslash( $_GET['post_type'] ) );
+	}
+
+	if ( isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$post_type = get_post_type( absint( $_GET['post'] ) );
+		if ( $post_type ) {
+			return $post_type;
+		}
+	}
+
+	return '';
+}
+
 add_action( 'admin_enqueue_scripts', 'spc_admin_assets' );
 function spc_admin_assets( $hook ) {
-	$is_card_edit = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
-	$is_settings  = ( 'spc_card_page_spc-settings' === $hook );
+	$is_edit_screen = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
+	$is_settings    = ( 'spc_card_page_spc-settings' === $hook );
 
-	if ( $is_card_edit ) {
-		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->post_type, array( 'spc_card', 'spc_platform' ), true ) ) {
-			return;
-		}
-		wp_enqueue_media();
-	} elseif ( ! $is_settings ) {
+	if ( ! $is_edit_screen && ! $is_settings ) {
 		return;
 	}
 
+	if ( $is_edit_screen ) {
+		$post_type = spc_admin_post_type();
+		if ( ! in_array( $post_type, array( 'spc_card', 'spc_platform' ), true ) ) {
+			return;
+		}
+
+		wp_enqueue_media();
+
+		// media-views guarantees wp.media exists before our script runs.
+		$deps = array( 'jquery', 'media-views' );
+		if ( 'spc_card' === $post_type ) {
+			wp_enqueue_style( 'wp-color-picker' );
+			$deps[] = 'wp-color-picker';
+		}
+
+		wp_enqueue_script( 'spc-admin', SPC_URL . 'assets/admin.js', $deps, SPC_VERSION, true );
+		return;
+	}
+
+	// Settings page: colour pickers only, no media library.
 	wp_enqueue_style( 'wp-color-picker' );
 	wp_enqueue_script( 'spc-admin', SPC_URL . 'assets/admin.js', array( 'jquery', 'wp-color-picker' ), SPC_VERSION, true );
 }
@@ -1141,15 +1180,35 @@ function spc_render_card( $atts ) {
 			<div class="spc-body">
 				<?php if ( $platform_logo ) : ?>
 					<div class="spc-header">
-						<h3 class="spc-title"><?php echo esc_html( $title ); ?></h3>
+						<h3 class="spc-title"><?php 
+                        if($url) 
+                        {
+						echo '<a ' . $link_attrs . ' title="'.esc_html($title).'">';
+                        }
+                        echo esc_html( $title );
+                        if($url ) 
+                        {
+                            echo '</a>';
+                        }
+                        ?></h3>
 						<?php if ( $platform_url ) : ?>
-							<a class="spc-platform" href="<?php echo esc_url( $platform_url ); ?>" target="_blank" rel="noopener"<?php echo $platform_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo $platform_logo; // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
+							<a class="spc-platform" href="<?php echo esc_url( $platform_url ); ?>" title="<?php echo esc_html($platform_name);?>" target="_blank" rel="noopener"<?php echo $platform_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo $platform_logo; // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
 						<?php else : ?>
 							<span class="spc-platform"<?php echo $platform_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo $platform_logo; // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
 						<?php endif; ?>
 					</div>
 				<?php else : ?>
-					<h3 class="spc-title"><?php echo esc_html( $title ); ?></h3>
+					<h3 class="spc-title"><?php 
+                        if($url) 
+                        {
+						echo '<a ' . $link_attrs . ' title="'.esc_html($title).'>';
+                        }
+                        echo esc_html( $title ); 
+                        if($url) 
+                        {
+						echo '</a>';
+                        }
+                        ?></h3>
 				<?php endif; ?>
 				<?php if ( $text ) : ?>
 					<div class="spc-text"><?php echo wp_kses_post( wpautop( esc_html( $text ) ) ); ?></div>
