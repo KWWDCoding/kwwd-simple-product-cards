@@ -12,6 +12,10 @@ You can set global styles which can then be overridden on a per-card basis.
 
 Select a layout, add an image, description and a link, choose your alignment and more!
 
+You can also create **Platforms** (for example Amazon, Etsy or Walmart) with a name, URL, logo and a live toggle. Assign a product to a platform to show the platform logo at the top-right of its card (beside the title), linked to the platform URL. Each logo can be displayed at 25%, 50% or its uploaded size. Products assigned to a platform that is not live are hidden automatically, even if their shortcode is on the page.
+
+Cards are rendered after the main content filters have finished, so plugins that insert adverts between paragraphs (such as Ad Inserter) cannot insert anything inside a card.
+
 **Simple Product Cards** are an easy way to display your company's products or affiliate products you're promoting, making them stand out from your other content and help increase click through rates.
 
 The plugin is in active development and further functionality is already planned, please watch the project to be alerted of new released and updates.

@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Simple Product Cards
  * Plugin URI:  https://kwwdcoding.github.io/kwwd-simple-product-cards/index.html
- * Description: Create reusable product cards (image, title, text, link and button) and place them anywhere with a shortcode. No API needed.
- * Version:     1.3.1
+ * Description: Create reusable product cards (image, title, text, link and button) with optional retailer platforms, and place them anywhere with a shortcode. No API needed.
+ * Version:     1.5.1
  * Author:      KWWD
  * Author URI: https://www.kwwdcoding.com
  * License:     GPL3
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPC_VERSION', '1.3.1' );
+define( 'SPC_VERSION', '1.5.1' );
 define( 'SPC_URL', plugin_dir_url( __FILE__ ) );
 
 /**************************************************************
@@ -206,6 +206,41 @@ function spc_pick( $values, $allowed ) {
 	return '' !== $v ? $v : array_key_first( $allowed );
 }
 
+/* A platform is live only if it exists, is published and the Live box is ticked. */
+function spc_platform_is_live( $platform_id ) {
+	$platform = get_post( (int) $platform_id );
+	if ( ! $platform || 'spc_platform' !== $platform->post_type || 'publish' !== $platform->post_status ) {
+		return false;
+	}
+	return '1' === get_post_meta( $platform->ID, '_spc_platform_live', true );
+}
+
+/* Logo size options, scaled relative to the uploaded image. */
+function spc_platform_logo_sizes() {
+	return array(
+		'small'  => 'Small (25% of uploaded size)',
+		'medium' => 'Medium (50% of uploaded size)',
+		'large'  => 'Large (uploaded size)',
+	);
+}
+
+/* Returns a valid logo size for a platform, defaulting to small. */
+function spc_platform_logo_size( $platform_id ) {
+	$sizes = spc_platform_logo_sizes();
+	$size  = sanitize_key( (string) get_post_meta( $platform_id, '_spc_platform_logo_size', true ) );
+	return isset( $sizes[ $size ] ) ? $size : 'small';
+}
+
+/* Multiplier applied to the uploaded logo dimensions. */
+function spc_platform_logo_factor( $size ) {
+	$factors = array(
+		'small'  => 0.25,
+		'medium' => 0.5,
+		'large'  => 1,
+	);
+	return isset( $factors[ $size ] ) ? $factors[ $size ] : 0.25;
+}
+
 /* -------------------------------------------------------------------------
  * Custom post type
  * ---------------------------------------------------------------------- */
@@ -232,6 +267,26 @@ function spc_register_cpt() {
 		)
 	);
 
+	register_post_type(
+		'spc_platform',
+		array(
+			'labels'       => array(
+				'name'          => 'Platforms',
+				'singular_name' => 'Platform',
+				'add_new_item'  => 'Add New Platform',
+				'edit_item'     => 'Edit Platform',
+				'all_items'     => 'All Platforms',
+				'menu_name'     => 'Platforms',
+			),
+			'public'       => false,
+			'show_ui'      => true,
+			'show_in_menu' => 'edit.php?post_type=spc_card',
+			'menu_icon'    => 'dashicons-store',
+			'supports'     => array( 'title' ),
+			'show_in_rest' => false,
+		)
+	);
+
 	wp_register_style( 'spc-style', SPC_URL . 'assets/style.css', array(), SPC_VERSION );
 }
 
@@ -243,6 +298,7 @@ add_action( 'add_meta_boxes', 'spc_add_meta_boxes' );
 function spc_add_meta_boxes() {
 	add_meta_box( 'spc_details', 'Card details', 'spc_details_box', 'spc_card', 'normal', 'high' );
 	add_meta_box( 'spc_shortcode', 'Shortcode', 'spc_shortcode_box', 'spc_card', 'side', 'high' );
+	add_meta_box( 'spc_platform_details', 'Platform details', 'spc_platform_details_box', 'spc_platform', 'normal', 'high' );
 }
 
 function spc_shortcode_box( $post ) {
@@ -313,6 +369,13 @@ function spc_details_box( $post ) {
 			</td>
 		</tr>
 		<tr>
+			<th><label for="spc_platform_id">Platform</label></th>
+			<td>
+				<?php spc_platform_select( 'spc_platform_id', (int) get_post_meta( $post->ID, '_spc_platform_id', true ) ); ?>
+				<p class="description">The platform logo appears at the top-right of the card content, beside the title. If the platform is not live, this card is hidden.</p>
+			</td>
+		</tr>
+		<tr>
 			<th><label for="spc_button">Button text</label></th>
 			<td>
 				<input type="text" name="spc_button" id="spc_button" class="regular-text" value="<?php echo esc_attr( $button ); ?>" placeholder="<?php echo esc_attr( $o['button_text'] ); ?>">
@@ -379,6 +442,92 @@ function spc_details_box( $post ) {
 	<?php
 }
 
+/* Renders the platform assignment dropdown for a product card. */
+function spc_platform_select( $name, $current ) {
+	$platforms = get_posts(
+		array(
+			'post_type'      => 'spc_platform',
+			'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
+			'posts_per_page' => -1,
+			'orderby'        => 'title',
+			'order'          => 'ASC',
+		)
+	);
+
+	printf( '<select name="%1$s" id="%1$s">', esc_attr( $name ) );
+	printf( '<option value="0" %s>No platform</option>', selected( $current, 0, false ) );
+	foreach ( $platforms as $platform ) {
+		$label = trim( (string) get_the_title( $platform ) );
+		if ( '' === $label ) {
+			$label = '(no name)';
+		}
+		if ( ! spc_platform_is_live( $platform->ID ) ) {
+			$label .= ' — not live';
+		}
+		printf( '<option value="%d" %s>%s</option>', (int) $platform->ID, selected( $current, $platform->ID, false ), esc_html( $label ) );
+	}
+	echo '</select>';
+}
+
+/* Meta box on the platform editor. */
+function spc_platform_details_box( $post ) {
+	wp_nonce_field( 'spc_platform_save', 'spc_platform_nonce' );
+
+	$url       = get_post_meta( $post->ID, '_spc_platform_url', true );
+	$logo_id   = (int) get_post_meta( $post->ID, '_spc_platform_logo_id', true );
+	$logo_size = spc_platform_logo_size( $post->ID );
+	$live      = ( '1' === get_post_meta( $post->ID, '_spc_platform_live', true ) );
+	?>
+	<table class="form-table" role="presentation">
+		<tr>
+			<th><label for="spc_platform_url">Platform URL</label></th>
+			<td>
+				<input type="url" name="spc_platform_url" id="spc_platform_url" class="large-text" value="<?php echo esc_attr( $url ); ?>" placeholder="https://www.amazon.co.uk/">
+				<p class="description">Where the logo links to.</p>
+			</td>
+		</tr>
+		<tr>
+			<th><label>Platform logo</label></th>
+			<td>
+				<input type="hidden" name="spc_platform_logo_id" id="spc_platform_logo_id" value="<?php echo esc_attr( $logo_id ); ?>">
+				<div id="spc-platform-logo-preview">
+					<?php
+					if ( $logo_id ) {
+						echo wp_get_attachment_image( $logo_id, 'medium', false, array( 'style' => 'max-width:200px;height:auto;' ) );
+					}
+					?>
+				</div>
+				<p>
+					<button type="button" class="button" id="spc-platform-select-logo">Choose logo</button>
+					<button type="button" class="button" id="spc-platform-remove-logo" <?php echo $logo_id ? '' : 'style="display:none;"'; ?>>Remove logo</button>
+				</p>
+			</td>
+		</tr>
+		<tr>
+			<th><label for="spc_platform_logo_size">Logo size</label></th>
+			<td>
+				<select name="spc_platform_logo_size" id="spc_platform_logo_size">
+					<?php foreach ( spc_platform_logo_sizes() as $key => $label ) : ?>
+						<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $logo_size, $key ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="description">Scales the logo relative to the uploaded image. Large is capped so it never takes more than 45% of the card text area.</p>
+			</td>
+		</tr>
+		<tr>
+			<th><label for="spc_platform_live">Platform live</label></th>
+			<td>
+				<label>
+					<input type="checkbox" name="spc_platform_live" id="spc_platform_live" value="1" <?php checked( $live ); ?>>
+					Show products assigned to this platform
+				</label>
+				<p class="description">While this is unticked, every product assigned to this platform is hidden from the site. Trashing the platform has the same effect.</p>
+			</td>
+		</tr>
+	</table>
+	<?php
+}
+
 /* Saves a select value, storing '' when it is not a valid option ("use default"). */
 function spc_clean_choice( $key, $allowed ) {
 	// Nonce is verified in spc_save_card() before this is called.
@@ -419,6 +568,36 @@ function spc_save_card( $post_id ) {
 	$w_val  = isset( $_POST['spc_width_value'] ) ? absint( $_POST['spc_width_value'] ) : 0;
 	$w_unit = ( isset( $_POST['spc_width_unit'] ) && 'px' === $_POST['spc_width_unit'] ) ? 'px' : '%';
 	update_post_meta( $post_id, '_spc_width', $w_val ? spc_clamp_width( $w_val, $w_unit ) : '' );
+
+	$platform_id = isset( $_POST['spc_platform_id'] ) ? absint( $_POST['spc_platform_id'] ) : 0;
+	if ( $platform_id && 'spc_platform' !== get_post_type( $platform_id ) ) {
+		$platform_id = 0;
+	}
+	update_post_meta( $post_id, '_spc_platform_id', $platform_id );
+}
+
+add_action( 'save_post_spc_platform', 'spc_save_platform' );
+function spc_save_platform( $post_id ) {
+	if ( ! isset( $_POST['spc_platform_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['spc_platform_nonce'] ) ), 'spc_platform_save' ) ) {
+		return;
+	}
+	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+		return;
+	}
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		return;
+	}
+
+	update_post_meta( $post_id, '_spc_platform_url', isset( $_POST['spc_platform_url'] ) ? esc_url_raw( wp_unslash( $_POST['spc_platform_url'] ) ) : '' );
+	update_post_meta( $post_id, '_spc_platform_logo_id', isset( $_POST['spc_platform_logo_id'] ) ? absint( $_POST['spc_platform_logo_id'] ) : 0 );
+
+	$logo_size = isset( $_POST['spc_platform_logo_size'] ) ? sanitize_key( wp_unslash( $_POST['spc_platform_logo_size'] ) ) : 'small';
+	if ( ! isset( spc_platform_logo_sizes()[ $logo_size ] ) ) {
+		$logo_size = 'small';
+	}
+	update_post_meta( $post_id, '_spc_platform_logo_size', $logo_size );
+
+	update_post_meta( $post_id, '_spc_platform_live', isset( $_POST['spc_platform_live'] ) ? '1' : '' );
 }
 
 add_action( 'admin_enqueue_scripts', 'spc_admin_assets' );
@@ -428,7 +607,7 @@ function spc_admin_assets( $hook ) {
 
 	if ( $is_card_edit ) {
 		$screen = get_current_screen();
-		if ( ! $screen || 'spc_card' !== $screen->post_type ) {
+		if ( ! $screen || ! in_array( $screen->post_type, array( 'spc_card', 'spc_platform' ), true ) ) {
 			return;
 		}
 		wp_enqueue_media();
@@ -440,9 +619,10 @@ function spc_admin_assets( $hook ) {
 	wp_enqueue_script( 'spc-admin', SPC_URL . 'assets/admin.js', array( 'jquery', 'wp-color-picker' ), SPC_VERSION, true );
 }
 
-/* Shortcode column in the list table */
+/* Platform and shortcode columns in the product card list table */
 add_filter( 'manage_spc_card_posts_columns', 'spc_columns' );
 function spc_columns( $cols ) {
+	$cols['spc_platform']  = 'Platform';
 	$cols['spc_shortcode'] = 'Shortcode';
 	return $cols;
 }
@@ -451,6 +631,53 @@ add_action( 'manage_spc_card_posts_custom_column', 'spc_column_content', 10, 2 )
 function spc_column_content( $col, $post_id ) {
 	if ( 'spc_shortcode' === $col ) {
 		echo '<code>' . esc_html( '[simple_product_card id="' . $post_id . '"]' ) . '</code>';
+	} elseif ( 'spc_platform' === $col ) {
+		$platform_id = (int) get_post_meta( $post_id, '_spc_platform_id', true );
+		if ( $platform_id && 'spc_platform' === get_post_type( $platform_id ) ) {
+			$name = trim( (string) get_the_title( $platform_id ) );
+			echo esc_html( '' !== $name ? $name : '(no name)' );
+			if ( ! spc_platform_is_live( $platform_id ) ) {
+				echo ' <span class="description">(not live)</span>';
+			}
+		} else {
+			echo '&mdash;';
+		}
+	}
+}
+
+/* Logo, URL and Live columns in the platform list table */
+add_filter( 'manage_spc_platform_posts_columns', 'spc_platform_columns' );
+function spc_platform_columns( $cols ) {
+	$new = array();
+	foreach ( $cols as $key => $label ) {
+		$new[ $key ] = $label;
+		if ( 'title' === $key ) {
+			$new['spc_platform_logo'] = 'Logo';
+			$new['spc_platform_url']  = 'URL';
+			$new['spc_platform_live'] = 'Live';
+		}
+	}
+	return $new;
+}
+
+add_action( 'manage_spc_platform_posts_custom_column', 'spc_platform_column_content', 10, 2 );
+function spc_platform_column_content( $col, $post_id ) {
+	if ( 'spc_platform_logo' === $col ) {
+		$logo_id = (int) get_post_meta( $post_id, '_spc_platform_logo_id', true );
+		if ( $logo_id ) {
+			echo wp_get_attachment_image( $logo_id, 'thumbnail', false, array( 'style' => 'max-height:40px;width:auto;' ) );
+		} else {
+			echo '&mdash;';
+		}
+	} elseif ( 'spc_platform_url' === $col ) {
+		$url = get_post_meta( $post_id, '_spc_platform_url', true );
+		if ( $url ) {
+			echo '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( $url ) . '</a>';
+		} else {
+			echo '&mdash;';
+		}
+	} elseif ( 'spc_platform_live' === $col ) {
+		echo '1' === get_post_meta( $post_id, '_spc_platform_live', true ) ? 'Yes' : 'No';
 	}
 }
 
@@ -719,6 +946,16 @@ function spc_settings_page() {
  * ---------------------------------------------------------------------- */
 
 add_shortcode( 'simple_product_card', 'spc_shortcode' );
+
+/*
+ * Shortcode callback.
+ *
+ * When the card is rendered inside post or widget content it returns a unique
+ * placeholder instead of the card HTML. This stops content filters such as ad
+ * insertion plugins from injecting markup inside the card, because the card
+ * does not exist yet when those filters run. The placeholder is replaced by the
+ * real card in spc_render_card_slots() at the very last content filter priority.
+ */
 function spc_shortcode( $atts ) {
 	$atts = shortcode_atts(
 		array(
@@ -734,9 +971,65 @@ function spc_shortcode( $atts ) {
 		'simple_product_card'
 	);
 
+	if ( doing_filter( 'the_content' ) || doing_filter( 'widget_text_content' ) ) {
+		return spc_card_slot( $atts );
+	}
+
+	return spc_render_card( $atts );
+}
+
+/* Holds the deferred cards for the current request. */
+function &spc_card_slots() {
+	static $slots = array();
+	return $slots;
+}
+
+/* Stores card attributes and returns a unique placeholder comment. */
+function spc_card_slot( $atts ) {
+	$marker = '<!--spc-card-slot-' . wp_generate_password( 8, false, false ) . '-->';
+	$slots  = &spc_card_slots();
+	$slots[ $marker ] = $atts;
+	return $marker;
+}
+
+/* Builds the card HTML. */
+function spc_render_card( $atts ) {
 	$post = get_post( absint( $atts['id'] ) );
 	if ( ! $post || 'spc_card' !== $post->post_type || 'publish' !== $post->post_status ) {
 		return '';
+	}
+
+	// Platform: hide the whole card if its assigned platform is missing, trashed or not live.
+	$platform_id         = (int) get_post_meta( $post->ID, '_spc_platform_id', true );
+	$platform_name       = '';
+	$platform_url        = '';
+	$platform_logo       = '';
+	$platform_logo_width = 0;
+	if ( $platform_id ) {
+		if ( ! spc_platform_is_live( $platform_id ) ) {
+			return '';
+		}
+		$platform_name = trim( (string) get_the_title( $platform_id ) );
+		$platform_url  = get_post_meta( $platform_id, '_spc_platform_url', true );
+
+		$logo_id = (int) get_post_meta( $platform_id, '_spc_platform_logo_id', true );
+		if ( $logo_id ) {
+			$logo_size = spc_platform_logo_size( $platform_id );
+			$logo_src  = wp_get_attachment_image_src( $logo_id, 'full' );
+			if ( $logo_src && ! empty( $logo_src[1] ) ) {
+				$platform_logo_width = max( 1, (int) round( (int) $logo_src[1] * spc_platform_logo_factor( $logo_size ) ) );
+			}
+
+			$platform_logo = wp_get_attachment_image(
+				$logo_id,
+				'full',
+				false,
+				array(
+					'class' => 'spc-platform-logo',
+					'alt'   => $platform_name,
+				)
+			);
+		}
 	}
 
 	$o        = spc_options();
@@ -823,8 +1116,9 @@ function spc_shortcode( $atts ) {
 
 	wp_enqueue_style( 'spc-style' );
 
-	$link_attrs = $url ? sprintf( 'href="%s" target="_blank" rel="sponsored nofollow noopener"', esc_url( $url ) ) : '';
-	$classes    = 'spc-card spc-layout-' . $layout . ' spc-align-' . $align . ' spc-size-' . $size . ' spc-display-' . $display . ' spc-pos-' . $position . ( $image_id ? '' : ' spc-no-image' );
+	$link_attrs          = $url ? sprintf( 'href="%s" target="_blank" rel="sponsored nofollow noopener"', esc_url( $url ) ) : '';
+	$platform_style_attr = $platform_logo_width ? ' style="width:' . absint( $platform_logo_width ) . 'px;"' : '';
+	$classes             = 'spc-card spc-layout-' . $layout . ' spc-align-' . $align . ' spc-size-' . $size . ' spc-display-' . $display . ' spc-pos-' . $position . ( $image_id ? '' : ' spc-no-image' ) . ( $platform_logo ? ' spc-has-platform' : '' );
 
 	ob_start();
 	?>
@@ -845,7 +1139,18 @@ function spc_shortcode( $atts ) {
 				</div>
 			<?php endif; ?>
 			<div class="spc-body">
-				<h3 class="spc-title"><?php echo esc_html( $title ); ?></h3>
+				<?php if ( $platform_logo ) : ?>
+					<div class="spc-header">
+						<h3 class="spc-title"><?php echo esc_html( $title ); ?></h3>
+						<?php if ( $platform_url ) : ?>
+							<a class="spc-platform" href="<?php echo esc_url( $platform_url ); ?>" target="_blank" rel="noopener"<?php echo $platform_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo $platform_logo; // phpcs:ignore WordPress.Security.EscapeOutput ?></a>
+						<?php else : ?>
+							<span class="spc-platform"<?php echo $platform_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput ?>><?php echo $platform_logo; // phpcs:ignore WordPress.Security.EscapeOutput ?></span>
+						<?php endif; ?>
+					</div>
+				<?php else : ?>
+					<h3 class="spc-title"><?php echo esc_html( $title ); ?></h3>
+				<?php endif; ?>
 				<?php if ( $text ) : ?>
 					<div class="spc-text"><?php echo wp_kses_post( wpautop( esc_html( $text ) ) ); ?></div>
 				<?php endif; ?>
@@ -861,3 +1166,40 @@ function spc_shortcode( $atts ) {
 	<?php
 	return ob_get_clean();
 }
+
+/*
+ * Replace deferred card placeholders with the real card HTML.
+ *
+ * Runs at PHP_INT_MAX so it executes after ad insertion plugins (Ad Inserter
+ * defaults to 99999) and any other content filters. Those plugins therefore
+ * only ever see the placeholder, never the inside of the card.
+ */
+function spc_render_card_slots( $content ) {
+	$slots = &spc_card_slots();
+	if ( empty( $slots ) ) {
+		return $content;
+	}
+
+	foreach ( $slots as $marker => $atts ) {
+		if ( false === strpos( $content, $marker ) ) {
+			continue;
+		}
+
+		$html = spc_render_card( $atts );
+
+		// If the placeholder ended up alone in a paragraph, drop the wrapper.
+		$content = preg_replace_callback(
+			'#<p[^>]*>(?:\s|<br\s*/?>)*' . preg_quote( $marker, '#' ) . '(?:\s|<br\s*/?>)*</p>#i',
+			function () use ( $html ) {
+				return $html;
+			},
+			$content
+		);
+
+		$content = str_replace( $marker, $html, $content );
+	}
+
+	return $content;
+}
+add_filter( 'the_content', 'spc_render_card_slots', PHP_INT_MAX );
+add_filter( 'widget_text_content', 'spc_render_card_slots', PHP_INT_MAX );
